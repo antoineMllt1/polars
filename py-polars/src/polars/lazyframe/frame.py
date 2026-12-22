@@ -7509,11 +7509,24 @@ naive plan: (run LazyFrame.explain(optimized=True) to see the optimized plan)
         dtypes: Sequence[PolarsDataType] | None
 
         if value is not None:
-            if isinstance(value, pl.Expr):
+            # NumPy scalars are not instances of the Python types checked below
+            # (`np.int64` is not an `int`), so without this they would fall
+            # through to the fallback and fill *every* column. Dispatch on the
+            # Python equivalent but keep the NumPy value itself for the fill,
+            # as `lit` converts it with its exact unit (a `ns` datetime has no
+            # Python equivalent).
+            np_kind: str | None = None
+            check = value
+            if _check_for_numpy(value) and isinstance(value, np.generic):
+                np_kind = value.dtype.kind
+                if np_kind not in ("M", "m"):
+                    check = value.item()
+
+            if isinstance(check, pl.Expr):
                 dtypes = None
-            elif isinstance(value, bool):
+            elif isinstance(check, bool):
                 dtypes = [Boolean]
-            elif matches_supertype and isinstance(value, (int, float)):
+            elif matches_supertype and isinstance(check, (int, float)):
                 dtypes = [
                     Int8,
                     Int16,
@@ -7528,19 +7541,19 @@ naive plan: (run LazyFrame.explain(optimized=True) to see the optimized plan)
                     Float64,
                     Decimal,
                 ]
-            elif isinstance(value, int):
+            elif isinstance(check, int):
                 dtypes = [Int64]
-            elif isinstance(value, float):
+            elif isinstance(check, float):
                 dtypes = [Float64]
-            elif isinstance(value, datetime):
+            elif np_kind == "M" or isinstance(check, datetime):
                 dtypes = [Datetime] + [Datetime(u) for u in DTYPE_TEMPORAL_UNITS]
-            elif isinstance(value, timedelta):
+            elif np_kind == "m" or isinstance(check, timedelta):
                 dtypes = [Duration] + [Duration(u) for u in DTYPE_TEMPORAL_UNITS]
-            elif isinstance(value, date):
+            elif isinstance(check, date):
                 dtypes = [Date]
-            elif isinstance(value, time):
+            elif isinstance(check, time):
                 dtypes = [Time]
-            elif isinstance(value, str):
+            elif isinstance(check, str):
                 dtypes = [String, Categorical]
             else:
                 # fallback; anything not explicitly handled above

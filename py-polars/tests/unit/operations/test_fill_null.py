@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 from decimal import Decimal
 
+import numpy as np
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -274,3 +275,50 @@ def test_null_input_takes_fill_dtype_31073(
     )
     assert_frame_equal(out.collect(), expected)
     assert len(recwarn) == 0
+
+
+@pytest.mark.parametrize(
+    ("value", "python_value"),
+    [
+        (np.int64(0), 0),
+        (np.int8(0), 0),
+        (np.uint32(0), 0),
+        (np.float32(0.5), 0.5),
+        (np.float64(0.5), 0.5),
+        (np.bool_(True), True),
+        (np.str_("x"), "x"),
+        (np.datetime64("2020-01-01", "us"), datetime.datetime(2020, 1, 1)),
+        (np.datetime64("2020-01-01", "ns"), datetime.datetime(2020, 1, 1)),
+        (np.timedelta64(5, "ms"), datetime.timedelta(milliseconds=5)),
+        (np.timedelta64(5, "ns"), datetime.timedelta(0)),
+    ],
+)
+def test_fill_null_numpy_scalar_fills_same_columns_31398(
+    value: np.generic, python_value: object
+) -> None:
+    # A NumPy scalar must select the same columns as its Python equivalent,
+    # instead of falling through to the "fill every column" branch.
+    df = pl.DataFrame(
+        {
+            "int": [1, None],
+            "float": [1.5, None],
+            "bool": [True, None],
+            "str": ["a", None],
+            "date": [datetime.date(2024, 5, 1), None],
+            "datetime": [datetime.datetime(2024, 5, 1), None],
+            "duration": [datetime.timedelta(1), None],
+        }
+    )
+    expected = df.fill_null(python_value)
+    assert_frame_equal(df.fill_null(value), expected)
+    assert_frame_equal(df.lazy().fill_null(value).collect(), expected)
+
+
+def test_fill_null_numpy_scalar_matches_supertype_31398() -> None:
+    df = pl.DataFrame(
+        {"i8": pl.Series([1, None], dtype=pl.Int8), "f": [1.5, None], "s": ["a", None]}
+    )
+    out = df.fill_null(np.int64(0), matches_supertype=False)
+    assert_frame_equal(out, df.fill_null(0, matches_supertype=False))
+    assert out.dtypes == [pl.Int8, pl.Float64, pl.String]
+    assert out.row(1) == (None, None, None)
