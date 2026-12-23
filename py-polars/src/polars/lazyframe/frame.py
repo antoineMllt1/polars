@@ -7518,9 +7518,14 @@ naive plan: (run LazyFrame.explain(optimized=True) to see the optimized plan)
             np_kind: str | None = None
             check = value
             if _check_for_numpy(value) and isinstance(value, np.generic):
-                np_kind = value.dtype.kind
-                if np_kind not in ("M", "m"):
-                    check = value.item()
+                item = value.item()
+                if isinstance(item, date) and not isinstance(item, datetime):
+                    # day (or coarser) units convert to a `date`
+                    check = item
+                elif value.dtype.kind in ("M", "m"):
+                    np_kind = value.dtype.kind
+                else:
+                    check = item
 
             if isinstance(check, pl.Expr):
                 dtypes = None

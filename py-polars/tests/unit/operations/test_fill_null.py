@@ -287,6 +287,7 @@ def test_null_input_takes_fill_dtype_31073(
         (np.float64(0.5), 0.5),
         (np.bool_(True), True),
         (np.str_("x"), "x"),
+        (np.datetime64("2020-01-01", "D"), datetime.date(2020, 1, 1)),
         (np.datetime64("2020-01-01", "us"), datetime.datetime(2020, 1, 1)),
         (np.datetime64("2020-01-01", "ns"), datetime.datetime(2020, 1, 1)),
         (np.timedelta64(5, "ms"), datetime.timedelta(milliseconds=5)),
